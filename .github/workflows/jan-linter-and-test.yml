@@ -77,6 +77,8 @@ jobs:
     if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     continue-on-error: true
+    outputs:
+      rust_coverage_artifact_id: ${{ steps.upload-rust-base-coverage.outputs.artifact-id }}
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
         with:
@@ -106,6 +108,7 @@ jobs:
           cargo llvm-cov report --lcov --output-path rust-lcov.info --manifest-path src-tauri/Cargo.toml
 
       - name: Upload Rust code coverage for ref branch
+        id: upload-rust-base-coverage
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ref-rust-lcov.info
@@ -321,15 +324,21 @@ jobs:
 
       - name: Download Rust code coverage report from base branch
         id: download-rust-cov
-        continue-on-error: true
+        # Only a missing producer output permits fallback; a failed download must stop reporting.
+        if: needs.base_branch_rust_cov.outputs.rust_coverage_artifact_id != ''
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: ref-rust-lcov.info
+          artifact-ids: ${{ needs.base_branch_rust_cov.outputs.rust_coverage_artifact_id }}
           path: base-rust-cov
+          merge-multiple: true
+          digest-mismatch: error
 
       - name: Merge base branch coverage reports
+        env:
+          RUST_BASE_ARTIFACT_ID: ${{ needs.base_branch_rust_cov.outputs.rust_coverage_artifact_id }}
         run: |
-          if [ -f ./base-rust-cov/rust-lcov.info ]; then
+          if [ -n "$RUST_BASE_ARTIFACT_ID" ]; then
+            test -f ./base-rust-cov/rust-lcov.info
             cat ./lcov.info ./base-rust-cov/rust-lcov.info > base-merged-lcov.info
           else
             echo "Rust base coverage not available, using TS-only coverage"
