@@ -353,5 +353,19 @@ jobs:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           lcov-file: './merged-lcov.info'
           base-lcov-file: './base-merged-lcov.info'
-          send-summary-comment: true
+          # Keep the existing read-only token; report coverage in the job summary instead of a PR comment.
+          send-summary-comment: false
           show-annotations: 'warning'
+
+      - name: Publish coverage job summary
+        env:
+          COVERAGE_PERCENTAGE: ${{ steps.code-coverage.outputs.percentage }}
+          COVERAGE_DIFF: ${{ steps.code-coverage.outputs.diff }}
+        run: |
+          test -n "$COVERAGE_PERCENTAGE"
+          test -n "$COVERAGE_DIFF"
+          {
+            printf '### Code coverage\n\n'
+            printf 'Current coverage: %s%%\n\n' "$COVERAGE_PERCENTAGE"
+            printf 'Change against base: %s percentage points\n' "$COVERAGE_DIFF"
+          } >> "$GITHUB_STEP_SUMMARY"
