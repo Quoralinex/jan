@@ -21,28 +21,28 @@ pub fn can_override_npx(bun_path: String) -> bool {
         }
     }
     // Check if bun_path exists
-    if !std::path::Path::new(bun_path.as_str()).exists() {
+    let exists = Path::new(bun_path.as_str()).exists();
+    if !exists {
         #[cfg(feature = "logging")]
         log::warn!(
             "bun binary not found at '{}', default npx binary will be used",
             bun_path
         );
-        return false;
     }
-    true // by default, we can override npx with bun binary
+    exists
 }
 
 /// Checks if uv_path exists and determines if uvx can be overridden with the uv binary
 pub fn can_override_uvx(uv_path: String) -> bool {
-    if !std::path::Path::new(uv_path.as_str()).exists() {
+    let exists = Path::new(uv_path.as_str()).exists();
+    if !exists {
         #[cfg(feature = "logging")]
         log::warn!(
             "uv binary not found at '{}', default uvx binary will be used",
             uv_path
         );
-        return false;
     }
-    true // by default, we can override uvx with uv binary
+    exists
 }
 
 #[derive(Default)]
@@ -602,6 +602,23 @@ pub fn setup_windows_process_flags(command: &mut tokio::process::Command) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn override_binaries_require_existing_paths() {
+        let existing = std::env::current_exe().expect("test executable path");
+        let missing = existing.join("not-a-child-of-an-executable");
+        let existing = existing.to_string_lossy().into_owned();
+        let missing = missing.to_string_lossy().into_owned();
+
+        assert!(can_override_uvx(existing.clone()));
+        assert!(!can_override_uvx(missing.clone()));
+        assert!(!can_override_npx(missing));
+
+        #[cfg(all(target_os = "macos", any(target_arch = "x86", target_arch = "x86_64")))]
+        assert_eq!(can_override_npx(existing), is_x86_feature_detected!("avx2"));
+        #[cfg(not(all(target_os = "macos", any(target_arch = "x86", target_arch = "x86_64"))))]
+        assert!(can_override_npx(existing));
+    }
 
     // Spawns a child to read env vars since Command doesn't expose a getter.
     async fn read_env_from_child(command: &mut tokio::process::Command, var: &str) -> String {
